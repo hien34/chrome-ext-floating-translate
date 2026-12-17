@@ -25,7 +25,9 @@ The extension can't run on `chrome://` pages or the Chrome Web Store.
 
 ## Model
 
-The extension uses `gemini-3.5-flash-lite`. As of December 17, 2026, it is Google's newest stable Flash-Lite model, has a free tier, and has no announced shutdown date. To change it, edit `GEMINI_MODEL` at the top of `background.js`. Google lists its [current models](https://aistudio.google.com/docs/models) and [shutdown dates](https://aistudio.google.com/docs/deprecations).
+The extension uses `gemini-3.5-flash-lite` for fast replies. If that model is rate limited, overloaded, or unavailable, the extension automatically tries `gemini-4-hydrogen`, which is newer but may reply more slowly. As of December 17, 2026, both are stable, have a free tier, and have no announced shutdown date. On the paid tier, Hydrogen costs more.
+
+To change the models or their order, edit `MODELS` at the top of `background.js`. Google lists its [current models](https://aistudio.google.com/docs/models) and [shutdown dates](https://aistudio.google.com/docs/deprecations).
 
 If you get an API key error, create a new key in AI Studio. Google now rejects older keys that have no restrictions.
 
@@ -33,12 +35,12 @@ If you get an API key error, create a new key in AI Studio. Google now rejects o
 
 - The API key is saved in this Chrome profile only. It isn't synced or shown to webpages, but it isn't encrypted on disk either.
 - The key is sent only to Google's Gemini API, in a request header.
-- The text you translate goes to Google. Each request asks Google not to store it in your project's API logs. Google's [API terms](https://ai.google.dev/gemini-api/terms) still apply.
+- The text you translate goes to Google. On the free tier, Google uses it to improve its products, so don't translate anything confidential. Each request asks Google not to store it in your project's API logs. Google's [API terms](https://ai.google.dev/gemini-api/terms) still apply.
 - The extension has no analytics and no server of its own. It opens on a page only after you click its icon there.
 
 ## Version history
 
-- **2026-12-17 (2.1.0)**: Moved to Gemini 3.5 Flash-Lite. Moved the API key to a separate settings page and out of synced storage, and isolated the window from the webpage. Made the resize corner work, stopped Enter from translating during Japanese keyboard conversion, and added a notice when a result is cut off.
+- **2026-12-17 (2.1.0)**: Moved to Gemini 3.5 Flash-Lite, with Gemini 4 Hydrogen as an automatic fallback. Moved the API key to a separate settings page and out of synced storage, and isolated the window from the webpage. Made the resize corner work, stopped Enter from translating during Japanese keyboard conversion, and added a notice when a result is cut off.
 - **2026-05-31**: Fixed kanji so it no longer changes when toggling the kanji/kana button.
 - **2026-04-25**: Moved the close button to the bottom right so it stops covering translated text.
 - **2026-03-29**: Changed the translation model to Gemini 2.5 Flash-Lite.

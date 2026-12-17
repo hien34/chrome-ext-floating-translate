@@ -1,6 +1,12 @@
-// Newest stable Flash-Lite model, checked against Google's docs on 2026-12-17.
+// Tried in order. Both are stable and have a free tier, checked against Google's docs on 2026-12-17.
 // Current list: https://aistudio.google.com/docs/models
-const GEMINI_MODEL = 'gemini-3.5-flash-lite';
+const MODELS = [
+    { id: 'gemini-3.5-flash-lite' },
+    // Gemini 4 thinks at a high level by default; low is its fastest setting.
+    { id: 'gemini-4-hydrogen', thinkingConfig: { thinkingLevel: 'LOW' } }
+];
+// Model unavailable, rate limited, or overloaded. Other errors, such as a bad key, would fail on every model.
+const FALLBACK_STATUSES = [404, 429, 500, 503];
 const API_BASE_URL = 'https://generativelanguage.googleapis.com/v1beta/models';
 
 // The limit includes the model's thinking tokens, so leave room beyond the translation itself.
@@ -42,6 +48,22 @@ The furigana list is supplementary reading help for the original text, not a new
     return `You are a professional translator. Provide only the direct translation from ${direction}. No conversational filler.`;
 }
 
+function requestModel(model, request, apiKey, signal) {
+    const { id, ...modelConfig } = model;
+    return fetch(`${API_BASE_URL}/${id}:streamGenerateContent?alt=sse`, {
+        method: 'POST',
+        // Send the key as a header, not in the URL, so it stays out of logs.
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
+        body: JSON.stringify({
+            contents: [{ role: 'user', parts: [{ text: request.text }] }],
+            systemInstruction: { parts: [{ text: buildPrompt(request.action, request.sourceLang, request.targetLang) }] },
+            generationConfig: { maxOutputTokens: MAX_OUTPUT_TOKENS, ...modelConfig },
+            store: false // Ask Google not to keep this request in the project's API logs.
+        }),
+        signal
+    });
+}
+
 async function streamTranslation(request, port, signal) {
     const apiKey = await getApiKey();
     if (!apiKey) {
@@ -49,22 +71,18 @@ async function streamTranslation(request, port, signal) {
         return;
     }
 
-    const response = await fetch(`${API_BASE_URL}/${GEMINI_MODEL}:streamGenerateContent?alt=sse`, {
-        method: 'POST',
-        // Send the key as a header, not in the URL, so it stays out of logs.
-        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
-        body: JSON.stringify({
-            contents: [{ role: 'user', parts: [{ text: request.text }] }],
-            systemInstruction: { parts: [{ text: buildPrompt(request.action, request.sourceLang, request.targetLang) }] },
-            generationConfig: { maxOutputTokens: MAX_OUTPUT_TOKENS },
-            store: false // Ask Google not to keep this request in the project's API logs.
-        }),
-        signal
-    });
+    let response;
+    let modelId;
+    for (const model of MODELS) {
+        modelId = model.id;
+        response = await requestModel(model, request, apiKey, signal);
+        if (response.ok || !FALLBACK_STATUSES.includes(response.status)) break;
+        console.warn(`${modelId} returned ${response.status}`);
+    }
 
     if (!response.ok) {
         const errorData = await response.json().catch(() => ({}));
-        port.postMessage({ type: 'error', message: `API Error ${response.status}: ${errorData.error?.message || response.statusText}` });
+        port.postMessage({ type: 'error', message: `API Error ${response.status} (${modelId}): ${errorData.error?.message || response.statusText}` });
         return;
     }
 
