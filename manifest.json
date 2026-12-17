@@ -1,7 +1,7 @@
 {
     "manifest_version": 3,
     "name": "Floating Translate",
-    "version": "2.0.0",
+    "version": "2.1.0",
     "description": "Lightweight Japanese/English translator with Dark Mode, Kanji analysis, and floating UI.",
     "permissions": [
         "activeTab",
@@ -23,6 +23,10 @@
         "16": "icon16.png",
         "48": "icon48.png",
         "128": "icon128.png"
+    },
+    "options_ui": {
+        "page": "options.html",
+        "open_in_tab": true
     },
     "background": {
         "service_worker": "background.js"

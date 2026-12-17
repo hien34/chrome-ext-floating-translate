@@ -1,18 +1,21 @@
 (function() {
     const WINDOW_ID = 'gemini-floating-translator-window';
-    let floatingWindow = document.getElementById(WINDOW_ID);
-    
+    const existingHost = document.getElementById(WINDOW_ID);
+
     // Toggle existing window
-    if (floatingWindow) {
-        const isHidden = floatingWindow.style.display === 'none';
-        floatingWindow.style.display = isHidden ? 'flex' : 'none';
-        return; 
+    if (existingHost) {
+        existingHost.style.display = existingHost.style.display === 'none' ? '' : 'none';
+        return;
     }
 
-    // Create new window
-    floatingWindow = document.createElement('div');
+    // A closed shadow root keeps the page's own scripts and styles out of the window.
+    const host = document.createElement('div');
+    host.id = WINDOW_ID;
+    host.style.all = 'initial';
+    const shadow = host.attachShadow({ mode: 'closed' });
+    const floatingWindow = document.createElement('div');
     floatingWindow.id = WINDOW_ID;
-    
+
     const styles = `
         #${WINDOW_ID} {
             --ft-bg: #ffffff;
@@ -27,6 +30,7 @@
             position: fixed;
             top: 20px;
             right: 20px;
+            box-sizing: border-box;
             width: 360px;
             height: 520px;
             background-color: var(--ft-bg);
@@ -75,20 +79,6 @@
         
         .ft-content { flex: 1; padding: 16px; display: flex; flex-direction: column; gap: 12px; overflow: hidden; }
         
-        .ft-settings {
-            display: none; flex-direction: column; gap: 8px;
-            padding: 12px; background: var(--ft-bg-header);
-            border: 1px solid var(--ft-border); border-radius: 8px;
-        }
-        .ft-input-field {
-            width: 100%; padding: 8px; border-radius: 6px;
-            border: 1px solid var(--ft-border); background: var(--ft-input-bg);
-            color: var(--ft-text); font-size: 13px; outline: none;
-        }
-        /* Hides text visually like a password field, but prevents browser 'Save Password' prompt */
-        #ft-api-input {
-            -webkit-text-security: disc;
-        }
         .ft-lang-row { display: flex; align-items: center; gap: 8px; }
         .ft-badge {
             flex: 1; text-align: center; padding: 6px; border-radius: 6px;
@@ -146,12 +136,6 @@
         </div>
 
         <div class="ft-content">
-            <div class="ft-settings" id="ft-settings-panel">
-                <div style="font-size:11px; font-weight:700; color:var(--ft-text-muted);">GEMINI API KEY</div>
-                <input type="text" id="ft-api-input" class="ft-input-field" placeholder="Paste API Key here...">
-                <button id="ft-save-key" class="ft-btn ft-btn-primary" style="padding:6px; font-size:11px;">Save Key</button>
-            </div>
-
             <div class="ft-lang-row">
                 <div class="ft-badge" id="ft-source">JAPANESE</div>
                 <button class="ft-icon-btn" id="ft-swap-lang">
@@ -180,34 +164,35 @@
         <div class="ft-resize-handle" id="ft-resize"></div>
     `;
 
-    document.body.appendChild(floatingWindow);
+    shadow.appendChild(floatingWindow);
+    document.body.appendChild(host);
+
+    // Stop typing in the window from triggering the page's keyboard shortcuts
+    ['keydown', 'keypress', 'keyup'].forEach((type) => host.addEventListener(type, (e) => e.stopPropagation()));
 
     // --- References ---
-    const dragZone = document.getElementById('ft-drag-zone');
-    const closeBtn = document.getElementById('ft-close-btn');
-    const settingsBtn = document.getElementById('ft-settings-btn');
-    const settingsPanel = document.getElementById('ft-settings-panel');
-    const themeBtn = document.getElementById('ft-theme-btn');
-    const inputEl = document.getElementById('ft-input');
-    const outputEl = document.getElementById('ft-output');
-    const transBtn = document.getElementById('ft-translate-btn');
-    const kanjiBtn = document.getElementById('ft-kanji-btn');
-    const apiInput = document.getElementById('ft-api-input');
-    const saveKeyBtn = document.getElementById('ft-save-key');
-    const swapBtn = document.getElementById('ft-swap-lang');
-    const sourceEl = document.getElementById('ft-source');
-    const targetEl = document.getElementById('ft-target');
-    const copyBtn = document.getElementById('ft-copy');
-    const clearBtn = document.getElementById('ft-clear-btn');
+    const resizeHandle = shadow.getElementById('ft-resize');
+    const dragZone = shadow.getElementById('ft-drag-zone');
+    const closeBtn = shadow.getElementById('ft-close-btn');
+    const settingsBtn = shadow.getElementById('ft-settings-btn');
+    const themeBtn = shadow.getElementById('ft-theme-btn');
+    const inputEl = shadow.getElementById('ft-input');
+    const outputEl = shadow.getElementById('ft-output');
+    const transBtn = shadow.getElementById('ft-translate-btn');
+    const kanjiBtn = shadow.getElementById('ft-kanji-btn');
+    const swapBtn = shadow.getElementById('ft-swap-lang');
+    const sourceEl = shadow.getElementById('ft-source');
+    const targetEl = shadow.getElementById('ft-target');
+    const copyBtn = shadow.getElementById('ft-copy');
+    const clearBtn = shadow.getElementById('ft-clear-btn');
 
     // --- State ---
     let sourceLang = 'ja';
     let targetLang = 'en';
 
     // --- Init ---
-    chrome.storage.sync.get(['geminiTheme', 'geminiApiKey'], (data) => {
+    chrome.storage.sync.get(['geminiTheme'], (data) => {
         if (data.geminiTheme === 'dark') floatingWindow.classList.add('dark');
-        if (data.geminiApiKey) apiInput.value = data.geminiApiKey;
     });
 
     // --- Event Listeners ---
@@ -216,21 +201,15 @@
         chrome.storage.sync.set({ geminiTheme: floatingWindow.classList.contains('dark') ? 'dark' : 'light' });
     });
 
-    closeBtn.addEventListener('click', () => floatingWindow.style.display = 'none');
+    closeBtn.addEventListener('click', () => host.style.display = 'none');
 
+    // The API key is entered on the extension's own settings page, never inside a web page
     settingsBtn.addEventListener('click', () => {
-        settingsPanel.style.display = settingsPanel.style.display === 'flex' ? 'none' : 'flex';
-    });
-
-    saveKeyBtn.addEventListener('click', () => {
-        const key = apiInput.value.trim();
-        chrome.runtime.sendMessage({ action: 'saveApiKey', apiKey: key }, () => {
-            saveKeyBtn.textContent = 'Saved!';
-            setTimeout(() => { 
-                saveKeyBtn.textContent = 'Save Key'; 
-                settingsPanel.style.display = 'none';
-            }, 1000);
-        });
+        try {
+            chrome.runtime.sendMessage({ action: 'openOptions' });
+        } catch (e) {
+            outputEl.value = 'Extension updated/reloaded. Please refresh the page.';
+        }
     });
 
     swapBtn.addEventListener('click', () => {
@@ -295,6 +274,8 @@
     kanjiBtn.addEventListener('click', () => triggerTranslate('kanji'));
     
     inputEl.addEventListener('keydown', (e) => {
+        // Enter also confirms a Japanese IME conversion; don't translate on that press
+        if (e.isComposing || e.keyCode === 229) return;
         if(e.key === 'Enter' && !e.shiftKey) {
             e.preventDefault();
             triggerTranslate('standard');
@@ -308,28 +289,34 @@
         setTimeout(() => copyBtn.textContent = 'Copy', 1500);
     });
 
-    // --- Drag Logic ---
-    let isDragging = false;
-    let dragOffset = {x:0, y:0};
+    // --- Drag and Resize Logic ---
+    const MIN_WIDTH = 280;
+    const MIN_HEIGHT = 320;
 
-    dragZone.addEventListener('mousedown', (e) => {
-        if(e.target.closest('button')) return;
-        isDragging = true;
-        dragOffset.x = e.clientX - floatingWindow.offsetLeft;
-        dragOffset.y = e.clientY - floatingWindow.offsetTop;
-        document.body.style.userSelect = 'none';
+    // Pointer capture keeps events coming here even when the cursor outruns the window
+    const trackPointer = (handle, onStart) => {
+        handle.addEventListener('pointerdown', (e) => {
+            if (e.button !== 0 || e.target.closest('button')) return;
+            e.preventDefault();
+            const rect = floatingWindow.getBoundingClientRect();
+            // Anchor to the top left so moving and resizing behave predictably
+            floatingWindow.style.left = rect.left + 'px';
+            floatingWindow.style.top = rect.top + 'px';
+            floatingWindow.style.right = 'auto';
+            const onMove = onStart(e, rect);
+            handle.setPointerCapture(e.pointerId);
+            handle.addEventListener('pointermove', onMove);
+            handle.addEventListener('lostpointercapture', () => handle.removeEventListener('pointermove', onMove), { once: true });
+        });
+    };
+
+    trackPointer(dragZone, (start, rect) => (e) => {
+        floatingWindow.style.left = (rect.left + e.clientX - start.clientX) + 'px';
+        floatingWindow.style.top = (rect.top + e.clientY - start.clientY) + 'px';
     });
 
-    document.addEventListener('mousemove', (e) => {
-        if(!isDragging) return;
-        floatingWindow.style.left = (e.clientX - dragOffset.x) + 'px';
-        floatingWindow.style.top = (e.clientY - dragOffset.y) + 'px';
-        // Ensure right isn't anchored, allowing free movement
-        floatingWindow.style.right = 'auto'; 
-    });
-
-    document.addEventListener('mouseup', () => {
-        isDragging = false;
-        document.body.style.userSelect = '';
+    trackPointer(resizeHandle, (start, rect) => (e) => {
+        floatingWindow.style.width = Math.max(MIN_WIDTH, rect.width + e.clientX - start.clientX) + 'px';
+        floatingWindow.style.height = Math.max(MIN_HEIGHT, rect.height + e.clientY - start.clientY) + 'px';
     });
 })();
