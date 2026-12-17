@@ -79,6 +79,10 @@
         
         .ft-content { flex: 1; padding: 16px; display: flex; flex-direction: column; gap: 12px; overflow: hidden; }
         
+        .ft-settings {
+            display: none; flex-shrink: 0; width: 100%; height: 126px;
+            border: 1px solid var(--ft-border); border-radius: 8px;
+        }
         .ft-lang-row { display: flex; align-items: center; gap: 8px; }
         .ft-badge {
             flex: 1; text-align: center; padding: 6px; border-radius: 6px;
@@ -136,6 +140,7 @@
         </div>
 
         <div class="ft-content">
+            <iframe class="ft-settings" id="ft-settings-frame" title="API key settings"></iframe>
             <div class="ft-lang-row">
                 <div class="ft-badge" id="ft-source">JAPANESE</div>
                 <button class="ft-icon-btn" id="ft-swap-lang">
@@ -175,6 +180,7 @@
     const dragZone = shadow.getElementById('ft-drag-zone');
     const closeBtn = shadow.getElementById('ft-close-btn');
     const settingsBtn = shadow.getElementById('ft-settings-btn');
+    const settingsFrame = shadow.getElementById('ft-settings-frame');
     const themeBtn = shadow.getElementById('ft-theme-btn');
     const inputEl = shadow.getElementById('ft-input');
     const outputEl = shadow.getElementById('ft-output');
@@ -203,13 +209,23 @@
 
     closeBtn.addEventListener('click', () => host.style.display = 'none');
 
-    // The API key is entered on the extension's own settings page, never inside a web page
+    // The key panel is an extension page in a frame, so the website can't see what is typed or pasted there
     settingsBtn.addEventListener('click', () => {
-        try {
-            chrome.runtime.sendMessage({ action: 'openOptions' });
-        } catch (e) {
-            outputEl.value = 'Extension updated/reloaded. Please refresh the page.';
+        const opening = settingsFrame.style.display !== 'block';
+        if (opening) {
+            try {
+                settingsFrame.src = chrome.runtime.getURL('settings.html');
+            } catch (e) {
+                outputEl.value = 'Extension updated/reloaded. Please refresh the page.';
+                return;
+            }
         }
+        settingsFrame.style.display = opening ? 'block' : 'none';
+    });
+
+    // The panel reports only that a key was saved, never the key itself
+    window.addEventListener('message', (e) => {
+        if (e.source === settingsFrame.contentWindow && e.data === 'ft-key-saved') settingsFrame.style.display = 'none';
     });
 
     swapBtn.addEventListener('click', () => {

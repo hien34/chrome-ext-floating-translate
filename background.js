@@ -148,8 +148,3 @@ chrome.runtime.onConnect.addListener((port) => {
         }
     });
 });
-
-// Content scripts can't open the options page themselves.
-chrome.runtime.onMessage.addListener((request) => {
-    if (request.action === 'openOptions') chrome.runtime.openOptionsPage();
-});
